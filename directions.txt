@@ -1,0 +1,21 @@
+[Cursor 개발 지침서 - MariaDB & ChromaDB 분리 버전]
+
+1. 개발 환경 및 라이브러리 제약
+- 웹 프레임워크: `streamlit` (UI 컴포넌트는 st.dataframe, st.data_editor, st.chat_message 등을 적극 활용할 것)
+- AI 프레임워크: `langchain`, `langchain-openai`, `chromadb`
+- 데이터베이스 클라이언트: `pymysql` 또는 `SQLAlchemy` (타겟 데이터베이스: MariaDB)
+- 일반 RDBMS 테이블에 임베딩 벡터값을 직접 밀어 넣거나 유사도 연산을 SQL로 가공하는 임시방편 코드를 엄격히 금지한다.
+
+2. 구현 설계 원칙
+- LLM 의존성 분리: 백엔드 모듈에 `get_llm()` 팩토리 함수를 작성하여 환경변수에 따라 `ChatOpenAI(model="gpt-4o")` 객체 또는 로컬 구동용 `ChatOllama` 객체를 반환하도록 추상화하라. 코드 내부에서 외부 API 라이브러리를 직접 import하여 하드코딩하는 구조를 금지한다.
+- 동적 툴 바인딩: 4번 화면에서 MariaDB에 등록된 API 명세(JSON 스키마, 호출 목적)를 읽어와 런타임에 LangChain의 구조화된 툴(`@tool` 또는 `StructuredTool`)로 변환하여 LLM에 주입(`llm.bind_tools()`)하는 코드를 범용적으로 작성하라.
+- 이중 상태 관리: 5번 화면에서 티켓 데이터를 ChromaDB로 이관할 때, MariaDB의 티켓 상태 변경 트랜잭션과 ChromaDB의 벡터 데이터 upsert가 유기적으로 함께 일어나도록 에러 핸들링을 철저히 하라.
+
+3. 단계별 개발 가이드
+- 1단계: MariaDB 테이블 스키마 생성 스크립트 작성 및 테스트용 가짜 데이터(Dummy Data) 적재
+- 2단계: ChromaDB 로컬 클라이언트 연결 및 두 개의 독립 컬렉션 인스턴스 초기화 코드 작성
+- 3단계: Streamlit 내비게이션 또는 사이드바 탭을 활용한 7개 요구 화면의 UI 뼈대 셋업
+- 4단계: 4번 화면 정보 기반의 Dynamic Function Calling 아키텍처 및 MariaDB CRUD 연동
+- 5단계: 5, 6, 7번 화면 (티켓 생성, 이관, 답변 및 ChromaDB 이관) 비즈니스 로직 구현
+- 6단계: 2, 3번 화면 기능(텍스트 파싱 후 ChromaDB manual_collection 적재) 완성
+- 7단계: 1번 화면(채팅 메인)에서 A -> B -> C -> D 순서로 컨텍스트를 판별하는 오케스트레이션 에이전트 결합 및 검증
